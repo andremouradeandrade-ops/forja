@@ -162,12 +162,29 @@ const nav = (cur) => `<nav class="nav" aria-label="Navegação principal">
   <button data-a="go" data-to="fichas" ${cur === 'fichas' ? 'aria-current="page"' : ''}>${ic('list', 24)}Fichas</button>
   <button data-a="go" data-to="historico" ${cur === 'historico' ? 'aria-current="page"' : ''}>${ic('chart', 24)}Histórico</button>
 </nav>`;
-function resumeBanner() {
+function miniPlayer() {
   const a = S.ativa; if (!a) return '';
-  return `<button class="resume" data-a="go" data-to="treino">
-    <span style="flex:1;min-width:0"><span class="eyebrow y" style="display:block">Treino em andamento</span>
-    <span style="display:block;font-weight:600;font-size:16px;margin-top:2px">${esc(nomeSessao(a))}</span></span>
-    <span class="num" data-live="clock" style="font-size:20px">${clock(Date.now() - a.inicio)}</span>${ic('chev', 20)}</button>`;
+  const r = S.descanso;
+  let linha, prog = 0, contagem = '';
+  if (a.tipo === 'forca' && a.exercicios.length) {
+    const e = a.exercicios[a.atual] || a.exercicios[0];
+    const feitas = e.series.filter((x) => x.feita).length;
+    const n = Math.min(feitas + 1, e.series.length);
+    linha = `${esc(e.nome)} · série ${n} de ${e.series.length}`;
+    const tot = seriesTotal(a); prog = tot ? seriesFeitas(a) / tot : 0;
+    contagem = `${seriesFeitas(a)}/${tot} séries`;
+  } else if (a.tipo === 'cardio') {
+    const tot = a.etapas.length, f = a.etapas.filter((x) => x.feita).length;
+    linha = `Etapa ${Math.min(f + 1, tot)} de ${tot}`; prog = tot ? f / tot : 0; contagem = `${f}/${tot} etapas`;
+  } else { linha = 'Adicione o primeiro exercício'; }
+  const rest = r ? `<span class="mp-rest">Descanso <span data-live="rest">${clock(r.fim - Date.now() + 999)}</span></span>` : '';
+  return `<button class="mp" data-a="go" data-to="treino" aria-label="Voltar ao treino em andamento: ${esc(nomeSessao(a))}">
+    <span class="mp-bar" aria-hidden="true"><span style="width:${Math.round(prog * 100)}%"></span></span>
+    <span class="mp-ill">${ill(a.ilustracao || 'peito', 44)}</span>
+    <span class="mp-txt"><span class="mp-l1">${linha}</span><span class="mp-l2">${esc(nomeSessao(a))}${contagem ? ' · ' + contagem : ''}</span></span>
+    ${rest}
+    <span class="num mp-clock" data-live="clock">${clock(Date.now() - a.inicio)}</span>
+    <span class="mp-open" aria-hidden="true">${ic('chev', 20)}</span></button>`;
 }
 const repsTxt = (e, reps) => e.unidade === 's' ? `${reps} s` : reps;
 const valorEx = (e) => `${e.series} × ${e.unidade === 's' ? e.reps + ' s' : e.reps}`;
@@ -198,7 +215,6 @@ function vHome() {
       <div class="muted" style="font-size:12px">na semana</div></div>
     </div>
     <div class="week" aria-label="Dias treinados nesta semana">${strip}</div>
-    ${resumeBanner()}
     <div class="pad" style="padding-bottom:24px">
       <div style="display:flex;align-items:center;justify-content:space-between;height:40px;margin:0 0 16px">
         <span class="h2">Escolher treino</span>
@@ -706,6 +722,10 @@ function render() {
     case 'guia': html = vGuia(r.id); break;
     default: html = vNotFound();
   }
+  if (S.ativa && !['treino', 'resumo'].includes(r.name)) {
+    const mp = miniPlayer();
+    html = html.includes('<nav class="nav"') ? html.replace('<nav class="nav"', mp + '<nav class="nav"') : html.replace(/<\/div>\s*$/, mp + '</div>');
+  }
   if (r.name !== 'editar') UI.draft = null;
   const sc = $app.querySelector('.scroll'); const keep = sc && UI.lastRoute === location.hash ? sc.scrollTop : 0;
   $app.innerHTML = html + (UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : '') +
@@ -929,7 +949,7 @@ function tick() {
     const left = r.fim - Date.now();
     if (left <= 0) {
       if (route().name === 'treino') fimDescanso(true);
-      else { S.descanso = null; const p = proximaSerie(); if (p) a.atual = p.ei; save(); avisar(); if (route().name === 'home') render(); }
+      else { S.descanso = null; const p = proximaSerie(); if (p) a.atual = p.ei; save(); avisar(); if (route().name !== 'resumo') render(); }
       return;
     }
     const t = $app.querySelector('[data-live="rest"]'); if (t) t.textContent = clock(left + 999);

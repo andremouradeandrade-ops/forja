@@ -177,7 +177,25 @@ a{color:var(--primary-text)}
 .thumb.sm svg{width:22px;height:22px}
 
 /* ---------- desktop ≥ 1024px ---------- */
+.mp{flex:none;position:relative;display:flex;align-items:center;gap:12px;margin:0 8px 8px;padding:10px 12px 12px 8px;border-radius:18px;background:var(--raised);border:1px solid var(--line);color:var(--ink);text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.4);overflow:hidden;font:inherit;cursor:pointer}
+.mp-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}
+.mp-bar span{display:block;height:3px;background:var(--primary)}
+.mp-ill{width:48px;height:48px;border-radius:12px;background:var(--bg);display:flex;align-items:center;justify-content:center;flex:none}
+.mp-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mp-l1{font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-l2{font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-rest{flex:none;height:28px;padding:0 10px;border-radius:999px;background:rgba(108,178,255,.14);color:var(--info);display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.mp-clock{flex:none;font-size:15px;color:var(--primary-text)}
+.mp-open{flex:none;width:36px;height:36px;border-radius:999px;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center}
+@media (max-width:420px){.mp-rest{display:none}}
 @media (min-width:1024px){
+  .mp{order:99;margin:0;border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;height:80px;padding:0 40px;gap:20px;background:var(--surface)}
+  .mp-bar{top:0;bottom:auto}
+  .mp-ill{width:56px;height:56px}
+  .mp-l1{font-size:16px;line-height:22px}.mp-l2{font-size:13px}
+  .mp-rest{height:36px;padding:0 14px;font-size:13px}.mp-clock{font-size:20px}
+  .mp-open{width:44px;height:44px}
+
   html,body{background:var(--bg)}
   .app{max-width:none;border:0}
   .screen{flex-direction:column}
