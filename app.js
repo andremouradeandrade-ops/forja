@@ -77,7 +77,7 @@ let storageOk = true;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; }
 }
-const UI = { sheet: null, modal: null, toast: null, draft: null, evoPeriodo: 90, addEx: null };
+const UI = { sheet: null, modal: null, toast: null, draft: null, evoPeriodo: 90, addEx: null, trMenu: false, kp: null };
 
 const ficha = (id) => S.fichas.find((f) => f.id === id);
 const ordemForca = () => S.fichas.filter((f) => f.tipo === 'forca').sort((a, b) => (a.letra || 'Z').localeCompare(b.letra || 'Z'));
@@ -143,7 +143,7 @@ function route() {
 }
 const go = (path, replace) => { const [n, id] = path.split('/'); const url = '#' + n + (id ? '--' + id : ''); if (replace) location.replace(url); else location.hash = url; };
 function back(fallback) { if (history.length > 1 && UI.cameFromApp) history.back(); else go(fallback || 'home', true); }
-window.addEventListener('hashchange', () => { UI.cameFromApp = true; UI.sheet = null; UI.modal = null; render(); const sc = $app.querySelector('.scroll'); if (sc) sc.scrollTop = 0; });
+window.addEventListener('hashchange', () => { UI.cameFromApp = true; UI.sheet = null; UI.modal = null; UI.trMenu = false; UI.kp = null; render(); const sc = $app.querySelector('.scroll'); if (sc) sc.scrollTop = 0; });
 
 /* ---------- peças de UI ---------- */
 const ill = (tipo, size) => `<img class="ill" src="img/cat-${esc(tipo)}.png" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px" decoding="async">`;
@@ -419,24 +419,87 @@ function vTreino() {
     </div>`;
   }
   if (isDesk()) return vTreinoDesk(a, card);
-  return `<div class="screen"><div class="scroll" style="padding-bottom:16px">
-    <div class="sess-top"><button class="icon-btn" data-a="minimizar" aria-label="Minimizar treino">${ic('minimize')}</button>
-      <span class="muted" style="font-size:14px;font-weight:600;text-align:center;flex:1">${esc(nomeSessao(a))}</span>
-      <button class="finish" data-a="finalizar">Finalizar</button></div>
-    <div style="padding:20px 16px 8px;display:flex;align-items:flex-end;justify-content:space-between">
-      <div><div class="clock" data-live="clock">${clock(Date.now() - a.inicio)}</div><div class="muted" style="font-size:13px;margin-top:4px">Duração</div></div>
-      <div style="display:flex;gap:20px;padding-bottom:20px">
-        <div><div class="num" style="font-size:22px" data-live="vol">${fmtInt(volume(a))}</div><div class="muted" style="font-size:12px">kg volume</div></div>
-        <div><div class="num" style="font-size:22px"><span data-live="sets">${seriesFeitas(a)}</span><span class="muted">/${seriesTotal(a)}</span></div><div class="muted" style="font-size:12px">séries</div></div>
-      </div></div>
-    <div class="segs">${segs}</div>
-    ${card}
-    <div class="exnav">
-      <button class="btn ghost" data-a="exstep" data-d="-1" ${a.atual <= 0 ? 'disabled' : ''}>${ic('back', 18)}Anterior</button>
-      <button class="btn ghost" data-a="exstep" data-d="1" ${a.atual >= n - 1 ? 'disabled' : ''}>Próximo${ic('chev', 18)}</button>
-    </div>
-    <div class="pad"><button class="btn ghost" style="height:48px;font-size:14px;border-style:dashed" data-a="addexsess">${ic('plus', 16)}Adicionar exercício ao treino</button></div>
-  </div>${vModal()}${vAddEx()}</div>`;
+  return vTreinoMob(a);
+}
+
+function vTreinoMob(a) {
+  const n = a.exercicios.length;
+  const e = a.exercicios[a.atual];
+  const segs = a.exercicios.map((x, i) => {
+    const done = x.series.length && x.series.every((s) => s.feita);
+    return `<button class="${done ? 'done' : ''}${i === a.atual ? ' cur' : ''}" data-a="exgo" data-i="${i}" aria-label="Exercício ${i + 1}: ${esc(x.nome)}"></button>`;
+  }).join('');
+  const ibtn = (act, label, svg) => `<button type="button" class="tr-ib" data-a="${act}" aria-label="${label}">${svg}</button>`;
+  const dots = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+  const top = `<div class="tr-top">${ibtn('minimizar', 'Minimizar treino', ic('minimize'))}
+    <div style="flex:1;min-width:0;text-align:center"><div class="muted" style="font-size:12px;line-height:16px">${a.letra ? 'Treino ' + esc(a.letra) : 'Treino livre'}</div><div style="font-size:14px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.letra ? (a.subtitulo || a.nome) : a.nome)}</div></div>
+    ${ibtn('trmenu', 'Mais opções', dots)}<button class="finish" style="height:44px;border-radius:999px;font-size:14px" data-a="finalizar">Finalizar</button></div>
+    <div class="tr-clockrow"><span class="tr-clock" data-live="clock">${clock(Date.now() - a.inicio)}</span><span class="muted" style="font-size:13px"><span data-live="vol">${fmtInt(volume(a))}</span> kg · <span data-live="sets">${seriesFeitas(a)}</span>/${seriesTotal(a)} séries</span></div>
+    <div class="segs" style="padding-top:12px">${segs}</div>`;
+  let body = '', bar = '';
+  if (!e) {
+    body = `<div class="card excard"><div class="empty">Treino livre: adicione o primeiro exercício.</div></div>`;
+    bar = `<button class="btn lg" data-a="addexsess">${ic('plus', 20)}Adicionar exercício</button>`;
+  } else {
+    const hist = historicoEx(e.exId)[0];
+    const guia = GUIAS[e.exId];
+    const cur = e.series.findIndex((x) => !x.feita);
+    const ant = (i) => hist && hist.series[i] ? `${fmtNum(hist.series[i].kg)} × ${repsTxt(e, hist.series[i].reps)}` : '';
+    const chk = ic('check', 16, 2.5);
+    const row = (x, i, done) => `<button type="button" class="tr-done${done ? '' : ' pend'}" data-a="${done ? 'setcheck' : 'trfocus'}" data-i="${i}" aria-label="${done ? 'Desmarcar' : 'Série'} ${i + 1}"><span class="sn">${i + 1}</span><span class="v">${fmtNum(x.kg)} kg × ${esc(repsTxt(e, x.reps))}</span>${ant(i) ? `<span class="muted" style="font-size:12px">ant. ${esc(ant(i))}</span>` : ''}${done ? `<span class="ok">${chk}</span>` : ''}</button>`;
+    const feitas = e.series.map((x, i) => (x.feita ? row(x, i, true) : '')).join('');
+    let act = '';
+    if (cur >= 0) {
+      const x = e.series[cur];
+      const h = hist && hist.series[cur];
+      const diff = h && x.kg !== h.kg ? ` · <span style="color:var(--primary-text);font-weight:600">${x.kg > h.kg ? '+' : '−'}${fmtNum(Math.abs(x.kg - h.kg))} kg</span>` : '';
+      const field = (f, label, val, unit) => `<div style="display:flex;flex-direction:column;gap:8px"><span class="eyebrow" style="text-align:center">${label}</span>
+        <button type="button" class="tr-val" data-a="kpopen" data-f="${f}" aria-label="Editar ${label.toLowerCase()} da série ${cur + 1}"><b>${esc(val)}</b><span class="muted" style="font-size:14px">${unit}</span></button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="tr-st" data-a="stp" data-f="${f}" data-d="-1" aria-label="Diminuir ${label.toLowerCase()}">−</button><button type="button" class="tr-st" data-a="stp" data-f="${f}" data-d="1" aria-label="Aumentar ${label.toLowerCase()}">+</button></div></div>`;
+      act = `<div class="tr-act"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-family:var(--display);font-weight:700;font-size:16px">Série ${cur + 1} de ${e.series.length}</span>${h ? `<span class="muted" style="font-size:13px">Anterior ${esc(ant(cur))}${diff}</span>` : ''}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${field('kg', 'Carga', fmtNum(x.kg), 'kg')}${field('reps', e.unidade === 's' ? 'Segundos' : 'Reps', String(x.reps), e.unidade === 's' ? 's' : '')}</div></div>`;
+    } else {
+      act = `<div class="tr-act" style="text-align:center"><div style="font-family:var(--display);font-weight:700;font-size:18px">Exercício concluído</div><div class="muted" style="font-size:14px">Todas as séries de ${esc(e.nome)} foram feitas.</div></div>`;
+    }
+    const pend = e.series.map((x, i) => (!x.feita && i !== cur ? row(x, i, false) : '')).join('');
+    const prox = a.exercicios[a.atual + 1];
+    body = `<div style="padding:20px 16px 0;display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div class="eyebrow y">Exercício ${a.atual + 1} de ${n}</div>
+        <h1 style="margin:4px 0 0;font-family:var(--display);font-weight:700;font-size:28px;line-height:32px">${esc(e.nome)}</h1>
+        <div class="muted" style="font-size:13px;line-height:20px;margin-top:2px">${esc(e.equip || '')}${e.descanso ? ` · descanso ${e.descanso}s` : ''}</div></div>
+        ${guia ? `<button class="tr-ib" data-a="go" data-to="guia/${esc(e.exId)}" aria-label="Como fazer ${esc(e.nome)}" style="font-weight:700;font-size:16px">?</button>` : ''}</div>
+      ${feitas ? `<div class="tr-list">${feitas}</div>` : ''}${act}${pend ? `<div class="tr-list" style="margin-top:8px">${pend}</div>` : ''}`;
+    const nextBtn = prox ? `<button type="button" class="tr-next" data-a="exstep" data-d="1">${esc(prox.nome)}${ic('chev', 16)}</button>` : '';
+    if (cur >= 0) {
+      bar = `<button class="btn lg" data-a="setcheck" data-i="${cur}">${ic('check', 22, 2.5)}Concluir série</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px"><span class="muted" style="font-size:13px">${e.descanso ? `Descanso de ${e.descanso}s começa sozinho` : 'Sem descanso nesta série'}</span>${nextBtn}</div>`;
+    } else if (prox) {
+      bar = `<button class="btn lg" data-a="exstep" data-d="1">Próximo: ${esc(prox.nome)}${ic('chev', 20)}</button>`;
+    } else {
+      bar = `<button class="btn lg" data-a="finalizar">Finalizar treino</button>`;
+    }
+  }
+  return `<div class="screen"><div class="scroll" style="padding-bottom:190px">${top}${body}</div><div class="tr-bar">${bar}</div>${vTrMenu()}${vKeypad()}${vModal()}${vAddEx()}</div>`;
+}
+
+function vTrMenu() {
+  if (!UI.trMenu) return '';
+  const it = (act, svg, label, cls) => `<button type="button" class="tr-mi${cls ? ' ' + cls : ''}" data-a="${act}">${svg}<span>${label}</span></button>`;
+  return `<div class="overlay"><button class="backdrop" data-a="trmenuno" aria-label="Fechar menu"></button>
+    <div class="tr-menu" role="dialog" aria-label="Opções do treino"><div class="grab" aria-hidden="true"></div>
+    ${it('trmenu-add', ic('plus', 22), 'Adicionar série')}${it('trmenu-ex', ic('plus', 22), 'Adicionar exercício ao treino')}
+    <div class="tr-sep" aria-hidden="true"></div>${it('trmenu-del', ic('close', 22), 'Descartar treino', 'danger')}</div></div>`;
+}
+function vKeypad() {
+  const k = UI.kp; if (!k) return '';
+  const a = S.ativa, e = a && a.exercicios[a.atual];
+  const kg = k.f === 'kg';
+  const key = (v, label) => `<button type="button" class="tr-key" data-a="kpkey" data-k="${v}"${v === ',' && !kg ? ' disabled style="opacity:.3"' : ''}>${label || v}</button>`;
+  return `<div class="overlay"><button class="backdrop" data-a="kpno" aria-label="Fechar teclado"></button>
+    <div class="tr-menu" role="dialog" aria-label="Editar ${kg ? 'carga' : 'repetições'}"><div class="grab" aria-hidden="true"></div>
+    <div style="text-align:center"><div class="eyebrow">${kg ? 'Carga' : e && e.unidade === 's' ? 'Segundos' : 'Reps'} · série ${k.i + 1}</div>
+    <div style="font-family:var(--display);font-weight:700;font-size:48px;line-height:64px">${esc(k.v || '0')}<span class="muted" style="font-size:18px;font-weight:500"> ${kg ? 'kg' : e && e.unidade === 's' ? 's' : ''}</span></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px">${['1','2','3','4','5','6','7','8','9'].map((d) => key(d)).join('')}${key(',')}${key('0')}${key('del', ic('back', 24))}</div>
+    <button class="btn" style="margin-top:12px" data-a="kpok">Confirmar ${kg ? 'carga' : 'valor'}</button></div></div>`;
 }
 
 function restPanel() {
@@ -861,6 +924,32 @@ document.addEventListener('click', (ev) => {
       if (s.feita) { iniciarDescanso(A.atual, i, e.descanso); if (!S.descanso) { const p = proximaSerie(); if (p && e.series.every((x) => x.feita)) A.atual = p.ei; save(); } }
       render(); break;
     }
+    case 'stp': {
+      const e = A.exercicios[A.atual]; const i = e.series.findIndex((x) => !x.feita); if (i < 0) break;
+      const f = el.dataset.f, d = Number(el.dataset.d), x = e.series[i];
+      x[f] = f === 'kg' ? Math.max(0, Math.round((x.kg + d * 2) * 10) / 10) : Math.max(0, Math.round(x.reps + d));
+      save(); render(); break;
+    }
+    case 'trfocus': { const e = A.exercicios[A.atual]; const i = Number(el.dataset.i); const x = e.series.splice(i, 1)[0]; const first = e.series.findIndex((y) => !y.feita); e.series.splice(first < 0 ? e.series.length : first, 0, x); save(); render(); break; }
+    case 'trmenu': UI.trMenu = true; render(); break;
+    case 'trmenuno': UI.trMenu = false; render(); break;
+    case 'trmenu-add': UI.trMenu = false; { const e = A.exercicios[A.atual]; if (e) { const last = e.series[e.series.length - 1] || { kg: 0, reps: 10 }; e.series.push({ kg: last.kg, reps: last.reps, feita: false }); save(); } render(); } break;
+    case 'trmenu-ex': UI.trMenu = false; UI.addEx = true; render(); setTimeout(() => { const i = document.getElementById('ae-n'); if (i) i.focus(); }, 30); break;
+    case 'trmenu-del': UI.trMenu = false; confirmar({ title: 'Descartar este treino?', text: 'As séries registradas serão perdidas.', ok: 'Descartar', no: 'Voltar ao treino', danger: true, onOk: () => { S.ativa = null; S.descanso = null; save(); go('home', true); } }); break;
+    case 'kpopen': { const e = A.exercicios[A.atual]; const i = e.series.findIndex((x) => !x.feita); if (i < 0) break; UI.kp = { f: el.dataset.f, i, v: '' }; render(); break; }
+    case 'kpno': UI.kp = null; render(); break;
+    case 'kpkey': {
+      const k = UI.kp; const v = el.dataset.k;
+      if (v === 'del') k.v = k.v.slice(0, -1);
+      else if (v === ',') { if (k.f === 'kg' && !k.v.includes(',')) k.v = (k.v || '0') + ','; }
+      else if (k.v.replace(',', '').length < 5) k.v = (k.v === '0' ? '' : k.v) + v;
+      render(); break;
+    }
+    case 'kpok': {
+      const k = UI.kp; const e = A.exercicios[A.atual]; const x = e.series[k.i];
+      if (k.v !== '') x[k.f] = k.f === 'kg' ? Math.max(0, parseNum(k.v)) : Math.max(0, Math.round(parseNum(k.v)));
+      UI.kp = null; save(); render(); break;
+    }
     case 'setadd': { const e = A.exercicios[A.atual]; const last = e.series[e.series.length - 1] || { kg: 0, reps: 10 }; e.series.push({ kg: last.kg, reps: last.reps, feita: false }); save(); render(); break; }
     case 'addexsess': UI.addEx = true; render(); setTimeout(() => { const i = document.getElementById('ae-n'); if (i) i.focus(); }, 30); break;
     case 'addexno': UI.addEx = null; render(); break;
@@ -931,7 +1020,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('focusin', (ev) => { if (ev.target.matches('.setrow input, .input.num')) setTimeout(() => { try { ev.target.select(); } catch (e) { /* ignora */ } }, 0); });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
-    if (UI.modal) { UI.modal = null; render(); } else if (UI.addEx) { UI.addEx = null; render(); } else if (UI.sheet) { UI.sheet = null; render(); }
+    if (UI.modal) { UI.modal = null; render(); } else if (UI.kp) { UI.kp = null; render(); } else if (UI.trMenu) { UI.trMenu = false; render(); } else if (UI.addEx) { UI.addEx = null; render(); } else if (UI.sheet) { UI.sheet = null; render(); }
   }
   if (ev.key === 'Enter' && ev.target.id && ev.target.id.startsWith('ae-')) { const b = $app.querySelector('[data-a="addexok"]'); if (b) b.click(); }
 });
